@@ -1,86 +1,78 @@
 // ============================================================
-// EVENTOS Y AVISOS
-// Hoy los avisos viajan entre pestañas del mismo navegador (localStorage).
+// AVISOS ENTRE EL PERSONAL (Supabase Realtime)
+// Cada vez que alguien agenda, completa o cancela una cita, la base de datos guarda un aviso
+// y Supabase lo envía en tiempo real a todos los que tengan sesión abierta.
 //
-// TODO API: con el backend los avisos deben llegar entre computadoras distintas:
-//   GET  /notifications            -> historial del usuario (más recientes primero)
-//   GET  /notifications/stream     -> Server-Sent Events o WebSocket con los avisos nuevos
-//   POST /notifications/read       -> marcar como leídos (el estado "leído" se guarda por usuario)
-// El servidor crea el aviso cada vez que se agenda, completa o cancela una cita.
-// Cuando los clientes agenden desde casa, el servidor emite el mismo evento con
-//   source: 'client' y by: { id: null, name: 'Un cliente' }.
+// Cuando los clientes agenden desde su casa, el mismo aviso se crea con
+//   source = 'client' y by_name = 'Un cliente'; la campana y los toasts funcionan sin cambios.
 // ============================================================
 
+import { supabase } from './supabase.js'
 import { formatShortDate, formatTime } from './dates.js'
 
-const KEY = 'coagrovet:notifications:v1'
-const readKey = (userId) => `coagrovet:notifications:read:${userId}`
-const MAX = 50
-const listeners = new Set()
+const iso = (v) => (v ? new Date(v).toISOString() : null)
 
-function parse(raw) {
-  try {
-    return JSON.parse(raw) ?? []
-  } catch {
-    return []
-  }
-}
-
-function emit(event) {
-  listeners.forEach((fn) => fn(event))
-}
-
-// Avisos que llegan desde otra pestaña
-if (typeof window !== 'undefined') {
-  window.addEventListener('storage', (e) => {
-    if (e.key !== KEY || !e.newValue) return
-    const before = new Set(parse(e.oldValue).map((x) => x.id))
-    parse(e.newValue)
-      .filter((x) => !before.has(x.id))
-      .forEach(emit)
-  })
-}
-
-// type: 'agendada' | 'completada' | 'cancelada'
-// appointment: la cita ya expandida (con patient, client, date, time)
-// by: { id, name } de quien hizo la acción
-export function publishEvent(type, appointment, by) {
-  const event = {
-    id: `evt_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`,
-    type,
-    by,
-    source: 'staff',
-    appointmentId: appointment.id,
-    patient: appointment.patient,
-    client: appointment.client,
-    date: appointment.date,
-    time: appointment.time,
-    at: new Date().toISOString(),
-  }
-  const list = parse(localStorage.getItem(KEY))
-  localStorage.setItem(KEY, JSON.stringify([...list, event].slice(-MAX)))
-  emit(event)
-}
+const mapEvent = (r) => ({
+  id: r.id,
+  type: r.type,
+  by: { id: r.by_id, name: r.by_name },
+  source: r.source,
+  appointmentId: r.appointment_id,
+  patient: r.patient,
+  client: r.client,
+  date: r.date,
+  time: r.time,
+  at: iso(r.at),
+})
 
 // Más recientes primero
-export function listEvents() {
-  return parse(localStorage.getItem(KEY)).slice().reverse()
+export async function listEvents(limit = 50) {
+  const { data, error } = await supabase.from('events').select('*').order('at', { ascending: false }).limit(limit)
+  if (error) throw new Error(error.message)
+  return data.map(mapEvent)
+}
+
+// Un solo canal compartido por toda la aplicación
+const listeners = new Set()
+let channel = null
+
+function ensureChannel() {
+  if (channel) return
+  channel = supabase
+    .channel('coagrovet-events')
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'events' }, (payload) => {
+      const event = mapEvent(payload.new)
+      listeners.forEach((fn) => fn(event))
+    })
+    .subscribe()
 }
 
 // Recibe cada aviso nuevo. Devuelve la función para cancelar la suscripción.
 export function subscribe(fn) {
   listeners.add(fn)
-  return () => listeners.delete(fn)
+  ensureChannel()
+  return () => {
+    listeners.delete(fn)
+    if (listeners.size === 0 && channel) {
+      supabase.removeChannel(channel)
+      channel = null
+    }
+  }
 }
 
-export function getLastRead(userId) {
-  return localStorage.getItem(readKey(userId)) ?? ''
+// Cuándo fue la última vez que esta cuenta marcó los avisos como leídos (se guarda en el servidor,
+// así que es el mismo en la PC y en el celular).
+export async function getLastRead() {
+  const { data: auth } = await supabase.auth.getSession()
+  if (!auth.session) return null
+  const { data } = await supabase.from('profiles').select('events_read_at').eq('id', auth.session.user.id).single()
+  return iso(data?.events_read_at)
 }
 
-export function markRead(userId) {
-  const now = new Date().toISOString()
-  localStorage.setItem(readKey(userId), now)
-  return now
+export async function markRead() {
+  const { data, error } = await supabase.rpc('mark_notifications_read')
+  if (error) throw new Error(error.message)
+  return iso(data)
 }
 
 const VERBS = {

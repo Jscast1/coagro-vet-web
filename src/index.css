@@ -76,3 +76,8 @@ html.dark {
 .dark .text-emerald-800,
 .dark .text-emerald-700,
 .dark .text-emerald-600 { color: #6ee7b7; }
+
+/* Celular: campos de 16 px para que el iPhone no haga zoom al escribir */
+@media (max-width: 639px) {
+  input, select, textarea { font-size: 16px; }
+}

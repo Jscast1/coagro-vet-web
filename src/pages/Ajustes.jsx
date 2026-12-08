@@ -3,16 +3,13 @@ import { ChevronDown, Pencil, Trash2, UserPlus } from 'lucide-react'
 import PageHeader from '../components/PageHeader.jsx'
 import Button from '../components/Button.jsx'
 import ConfirmDialog from '../components/ConfirmDialog.jsx'
-import PasswordPrompt from '../components/PasswordPrompt.jsx'
 import PasswordInput from '../components/PasswordInput.jsx'
 import AppearanceSettings from '../components/settings/AppearanceSettings.jsx'
 import ServiceCatalogSettings from '../components/settings/ServiceCatalogSettings.jsx'
 import ProfileSettings from '../components/settings/ProfileSettings.jsx'
 import Field, { inputClass } from '../components/agendar/Field.jsx'
 import { useAuth } from '../context/AuthContext.jsx'
-import {
-  createEmployee, deleteEmployee, getEmployees, revealEmployeePassword, updateEmployee,
-} from '../lib/auth.js'
+import { createEmployee, deleteEmployee, getEmployees, updateEmployee } from '../lib/auth.js'
 import { formatStamp } from '../lib/dates.js'
 
 const EMPTY = { name: '', username: '', dni: '', phone: '', email: '', password: '' }
@@ -86,7 +83,7 @@ function EmployeeForm({ mode, initial, onSubmit, onCancel }) {
           label={editing ? 'Nueva contraseña' : 'Contraseña asignada'}
           required={!editing}
           error={errors.password}
-          hint={editing ? 'Déjala vacía para conservar la actual.' : 'Mínimo 6 caracteres. Entrégasela al empleado.'}
+          hint={editing ? 'Déjala vacía para conservar la actual. Si escribes una, se restablece.' : 'Mínimo 6 caracteres. Entrégasela al empleado.'}
         >
           <PasswordInput value={form.password} onChange={set('password')} autoComplete="new-password" />
         </Field>
@@ -113,8 +110,6 @@ export default function Ajustes() {
   const [expanded, setExpanded] = useState(null)
   const [editingId, setEditingId] = useState(null)
   const [toDelete, setToDelete] = useState(null)
-  const [promptFor, setPromptFor] = useState(null) // empleado cuya contraseña se quiere ver
-  const [revealed, setRevealed] = useState(null) // { id, password }
   const [reload, setReload] = useState(0)
 
   const isAdmin = user.role === 'admin'
@@ -124,14 +119,7 @@ export default function Ajustes() {
     getEmployees().then(setEmployees).catch((e) => setError(e.message))
   }, [isAdmin, reload])
 
-  // La contraseña visible se oculta sola a los 30 segundos
-  useEffect(() => {
-    if (!revealed) return
-    const t = setTimeout(() => setRevealed(null), 30000)
-    return () => clearTimeout(t)
-  }, [revealed])
-
-  // Empleados: solo ven la apariencia
+  // Empleados: su perfil y la apariencia
   if (!isAdmin) {
     return (
       <>
@@ -153,7 +141,6 @@ export default function Ajustes() {
     const updated = await updateEmployee(id, data)
     setNotice(`La información de ${updated.name} fue actualizada.`)
     setEditingId(null)
-    setRevealed(null)
     setReload((n) => n + 1)
   }
 
@@ -169,12 +156,6 @@ export default function Ajustes() {
     } catch (e) {
       setError(e.message)
     }
-  }
-
-  async function handleReveal(adminPassword) {
-    const password = await revealEmployeePassword(promptFor.id, adminPassword)
-    setRevealed({ id: promptFor.id, password })
-    setPromptFor(null)
   }
 
   return (
@@ -219,7 +200,6 @@ export default function Ajustes() {
               {employees.map((emp) => {
                 const open = expanded === emp.id
                 const editing = editingId === emp.id
-                const showing = revealed?.id === emp.id
                 return (
                   <li key={emp.id} className="py-4">
                     <div className="flex flex-wrap items-center justify-between gap-3">
@@ -235,13 +215,13 @@ export default function Ajustes() {
                       <div className="flex flex-wrap gap-2">
                         <Button
                           variant="ghost"
-                          onClick={() => { setExpanded(open ? null : emp.id); setEditingId(null); setRevealed(null) }}
+                          onClick={() => { setExpanded(open ? null : emp.id); setEditingId(null) }}
                           aria-expanded={open}
                         >
                           <ChevronDown size={16} aria-hidden className={`transition-transform ${open ? 'rotate-180' : ''}`} />
                           {open ? 'Ocultar' : 'Ver información'}
                         </Button>
-                        <Button variant="ghost" onClick={() => { setEditingId(emp.id); setExpanded(emp.id); setRevealed(null); setNotice(null) }}>
+                        <Button variant="ghost" onClick={() => { setEditingId(emp.id); setExpanded(emp.id); setNotice(null) }}>
                           <Pencil size={16} aria-hidden /> Editar
                         </Button>
                         <Button variant="ghost" onClick={() => setToDelete(emp)}>
@@ -268,26 +248,10 @@ export default function Ajustes() {
                           <Item label="Último acceso">{emp.lastLogin ? formatStamp(emp.lastLogin) : 'Aún no ha entrado'}</Item>
                           <Item label="Cuenta creada">{formatStamp(emp.createdAt)}{emp.createdBy ? ` · por ${emp.createdBy}` : ''}</Item>
                           <Item label="Última edición">{emp.updatedAt ? `${formatStamp(emp.updatedAt)} · por ${emp.updatedBy}` : null}</Item>
-
                           <div className="py-1.5 sm:col-span-2">
                             <dt className="text-xs text-muted">Contraseña</dt>
-                            <dd className="mt-1 flex flex-wrap items-center gap-3 text-sm font-medium text-ink">
-                              {showing ? (
-                                <>
-                                  <code className="rounded bg-white px-2 py-1 font-mono">{revealed.password}</code>
-                                  <button onClick={() => setRevealed(null)} className="font-semibold text-brand-orange-dark hover:underline">
-                                    Ocultar
-                                  </button>
-                                  <span className="text-xs text-muted">Se oculta sola en 30 segundos.</span>
-                                </>
-                              ) : (
-                                <>
-                                  <span aria-label="Contraseña oculta">••••••••</span>
-                                  <button onClick={() => setPromptFor(emp)} className="font-semibold text-brand-orange-dark hover:underline">
-                                    Mostrar contraseña
-                                  </button>
-                                </>
-                              )}
+                            <dd className="text-sm text-muted">
+                              Está cifrada y nadie puede verla. Si el empleado la olvidó, pulsa «Editar» y escribe una nueva.
                             </dd>
                           </div>
                         </dl>
@@ -300,16 +264,8 @@ export default function Ajustes() {
           )}
         </div>
       </section>
-      
+
       <ServiceCatalogSettings />
-      <PasswordPrompt
-        open={!!promptFor}
-        title="Confirma que eres tú"
-        message={`Para ver la contraseña de ${promptFor?.name}, escribe la contraseña de tu cuenta de administrador.`}
-        confirmLabel="Mostrar contraseña"
-        onSubmit={handleReveal}
-        onCancel={() => setPromptFor(null)}
-      />
 
       <ConfirmDialog
         open={!!toDelete}
