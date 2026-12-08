@@ -173,7 +173,7 @@ export default function ServiceCatalogSettings() {
               const Icon = getServiceIcon(s.icon)
               return (
                 <li key={s.id} className="py-4">
-                  <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                     <div className={`flex min-w-0 flex-1 items-start gap-3 ${s.active ? '' : 'opacity-60'}`}>
                       <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-navy-700 text-white">
                         <Icon size={18} aria-hidden />

@@ -79,7 +79,7 @@ const mapAppointment = (r) => ({
 
 // Citas de un día. date = 'YYYY-MM-DD'
 export async function getAppointmentsByDate(date) {
-  const { data, error } = await supabase.from('appointments').select(APPT).eq('date', date).order('time')
+  const { data, error } = await supabase.from('appointments').select(APPT).eq('date', date).is('hidden_at', null).order('time')
   check(error, 'No se pudieron cargar las citas')
   return data.map(mapAppointment)
 }
@@ -90,7 +90,7 @@ export async function getAppointmentsByMonth(month) {
   const last = String(new Date(y, m, 0).getDate()).padStart(2, '0')
   const rows = await fetchAll(() =>
     supabase.from('appointments').select(APPT)
-      .gte('date', `${month}-01`).lte('date', `${month}-${last}`)
+      .gte('date', `${month}-01`).lte('date', `${month}-${last}`).is('hidden_at', null)
       .order('date').order('time').order('id')
   )
   const result = {}
@@ -106,6 +106,13 @@ export async function updateAppointmentStatus(id, status) {
   check(error, 'No se pudo actualizar la cita')
   return { id, status, history: data }
 }
+
+// Quita una cita CANCELADA de la agenda y del calendario. No se borra: sigue en informes y expedientes.
+export async function hideAppointment(id) {
+  const { error } = await supabase.rpc('hide_appointment', { p_id: id })
+  check(error, 'No se pudo quitar la cita de la agenda')
+}
+
 
 // ------------------------------------------------------------
 // AGENDAR CITA

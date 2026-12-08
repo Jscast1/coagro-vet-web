@@ -1,12 +1,13 @@
 import { useState } from 'react'
-import { Clock, Phone, Scissors } from 'lucide-react'
+import { Clock, EyeOff, Phone, Scissors } from 'lucide-react'
 import StatusBadge from './StatusBadge.jsx'
 import Button from '../Button.jsx'
 import ConfirmDialog from '../ConfirmDialog.jsx'
 import { formatDuration, formatShortDate, formatStamp, formatTime } from '../../lib/dates.js'
 
-export default function AppointmentCard({ appointment: a, busy, onChangeStatus }) {
+export default function AppointmentCard({ appointment: a, busy, onChangeStatus, onHide }) {
   const [confirming, setConfirming] = useState(false)
+  const [hiding, setHiding] = useState(false)
   const closed = a.status === 'completada' || a.status === 'cancelada'
   const created = a.history?.[0]
   const last = a.history?.length > 1 ? a.history[a.history.length - 1] : null
@@ -16,16 +17,21 @@ export default function AppointmentCard({ appointment: a, busy, onChangeStatus }
     onChangeStatus(a.id, 'cancelada')
   }
 
+  function confirmHide() {
+    setHiding(false)
+    onHide(a.id)
+  }
+
   return (
     <>
       <article
-        className={`flex gap-4 rounded-xl bg-white p-4 shadow-sm ring-1 ring-black/5 sm:p-5 ${
+        className={`flex flex-col gap-3 rounded-xl bg-white p-4 shadow-sm ring-1 ring-black/5 sm:flex-row sm:gap-4 sm:p-5 ${
           closed ? 'opacity-70' : ''
         }`}
       >
-        <div className="w-20 shrink-0 border-r border-black/10 pr-4 text-right">
+        <div className="flex items-baseline gap-3 border-b border-black/10 pb-3 sm:block sm:w-20 sm:shrink-0 sm:border-b-0 sm:border-r sm:pb-0 sm:pr-4 sm:text-right">
           <p className="text-lg font-extrabold leading-tight text-navy-700">{formatTime(a.time)}</p>
-          <p className="mt-1 flex items-center justify-end gap-1 text-xs text-muted">
+          <p className="flex items-center gap-1 text-xs text-muted sm:mt-1 sm:justify-end">
             <Clock size={12} aria-hidden />
             {formatDuration(a.duration)}
           </p>
@@ -81,6 +87,14 @@ export default function AppointmentCard({ appointment: a, busy, onChangeStatus }
               </Button>
             </div>
           )}
+
+          {a.status === 'cancelada' && onHide && (
+            <div className="mt-4">
+              <Button variant="ghost" disabled={busy} onClick={() => setHiding(true)}>
+                <EyeOff size={16} aria-hidden /> Quitar de la agenda
+              </Button>
+            </div>
+          )}
         </div>
       </article>
 
@@ -92,6 +106,16 @@ export default function AppointmentCard({ appointment: a, busy, onChangeStatus }
         cancelLabel="Volver"
         onConfirm={confirmCancel}
         onCancel={() => setConfirming(false)}
+      />
+
+      <ConfirmDialog
+        open={hiding}
+        title="¿Quitar de la agenda?"
+        message={`La cita cancelada de ${a.patient} dejará de verse en la agenda y el calendario. Seguirá guardada en el expediente y en los informes.`}
+        confirmLabel="Sí, quitar"
+        cancelLabel="Volver"
+        onConfirm={confirmHide}
+        onCancel={() => setHiding(false)}
       />
     </>
   )

@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { subscribe } from '../lib/events.js'  
 import { CalendarPlus, ChevronLeft, ChevronRight } from 'lucide-react'
 import PageHeader from '../components/PageHeader.jsx'
 import Button from '../components/Button.jsx'
 import AppointmentCard from '../components/agenda/AppointmentCard.jsx'
 import MonthCalendar from '../components/agenda/MonthCalendar.jsx'
 import { STATUS } from '../components/agenda/StatusBadge.jsx'
-import { getAppointmentsByDate, updateAppointmentStatus } from '../lib/api.js'
+import { getAppointmentsByDate, hideAppointment, updateAppointmentStatus } from '../lib/api.js'
+import { subscribe } from '../lib/events.js'
 import { addDays, formatLongDate, isToday, toISODate } from '../lib/dates.js'
 
 const FILTERS = ['todas', 'agendada', 'completada', 'cancelada']
@@ -22,7 +22,7 @@ export default function Agenda() {
   const [busyId, setBusyId] = useState(null)
   const [reload, setReload] = useState(0)
   const [changes, setChanges] = useState(0) // avisa al calendario que hubo cambios
-  
+
   // Al tocar un aviso, la agenda abre el día de esa cita
   useEffect(() => {
     if (location.state?.date) setDate(location.state.date)
@@ -59,7 +59,20 @@ export default function Agenda() {
       setAppointments((list) =>
         list.map((a) => (a.id === id ? { ...a, status, history: updated.history } : a))
       )
-      
+      setChanges((n) => n + 1)
+    } catch (e) {
+      setError(e.message)
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  // Quita una cita cancelada de la agenda y del calendario (sigue en informes y expedientes)
+  async function handleHide(id) {
+    setBusyId(id)
+    try {
+      await hideAppointment(id)
+      setAppointments((list) => list.filter((a) => a.id !== id))
       setChanges((n) => n + 1)
     } catch (e) {
       setError(e.message)
@@ -181,6 +194,7 @@ export default function Agenda() {
               appointment={a}
               busy={busyId === a.id}
               onChangeStatus={handleChangeStatus}
+              onHide={handleHide}
             />
           ))}
         </div>
